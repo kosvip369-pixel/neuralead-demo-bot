@@ -45,8 +45,6 @@ TOTAL_LIFTS = sum(z["lifts"] for z in ZONES.values())  # 207
 
 GEO_DISCOUNT = {1: 0.0, 2: 0.05, 3: 0.05, 4: 0.10}          # половина города −5 %, весь город −10 %
 TERM_DISCOUNT = {1: 0.0, 3: 0.05, 6: 0.10, 12: 0.15}         # срок 3 / 6 / 12 мес
-FOUNDERS_DISCOUNT = 0.30            # первые 15 договоров, фиксация на 6 мес, НЕ суммируется с другими скидками
-FOUNDERS_SLOTS = 15
 EXCLUSIVE_SURCHARGE = 0.40          # эксклюзив категории на стенде
 ADDRESSES_SURCHARGE = 0.30          # выборочные адреса вместо зоны, минимум 20 стендов
 MASTERS_PRICE = 990                 # «Справочник мастеров»: визитка A7 в блоке мастеров, ₽/мес за зону, оплата за 3 мес
@@ -82,7 +80,7 @@ A5 115 ₽ (½ ячейки) · A6 65 ₽ (¼ ячейки) · A7 40 ₽ (виз
 Примеры за месяц без скидки за срок: A4 одна зона 9 800–10 800 ₽; A4 весь город ≈ 37 260 ₽; A5 одна зона 5 640–6 210 ₽.
 
 Скидки: 2–3 зоны −5 %, весь город −10 %; срок 3 / 6 / 12 мес — −5 / −10 / −15 % (скидки перемножаются).
-Цена первых клиентов: первые {FOUNDERS_SLOTS} договоров — −30 % от прайса с фиксацией на 6 месяцев; не суммируется с другими скидками.
+Скидки «первым клиентам» нет (отменена 14.12.2026): не обещай её.
 Надбавки: эксклюзив категории на стенде +40 %; выборочные адреса вместо зоны +30 % (минимум 20 стендов).
 «Справочник мастеров» для частных мастеров: визитка в блоке мастеров — {MASTERS_PRICE} ₽/мес за зону при оплате за 3 месяца.
 Не размещаем: микрозаймы, ставки/казино, политическую агитацию, 18+.
@@ -178,8 +176,7 @@ def normalize_zones(zones) -> list[str]:
     return out
 
 
-def calc_ad_price(fmt: str, zones, months: int = 1, founders: bool = False,
-                  exclusive: bool = False) -> Quote:
+def calc_ad_price(fmt: str, zones, months: int = 1, exclusive: bool = False) -> Quote:
     fmt = str(fmt).upper().replace("А", "A").strip()   # кириллическая «А» → латинская
     if fmt not in FORMATS:
         raise ValueError(f"Нет формата {fmt}. Есть: {', '.join(FORMATS)}")
@@ -199,19 +196,15 @@ def calc_ad_price(fmt: str, zones, months: int = 1, founders: bool = False,
         price *= 1 + EXCLUSIVE_SURCHARGE
         q.surcharges.append("эксклюзив категории +40 %")
 
-    if founders:
-        price *= 1 - FOUNDERS_DISCOUNT
-        q.discounts.append("цена первых клиентов −30 % (фиксация на 6 мес., другие скидки не суммируются)")
-    else:
-        geo = GEO_DISCOUNT[len(zl)]
-        if geo:
-            price *= 1 - geo
-            q.discounts.append(("весь город" if len(zl) == 4 else f"{len(zl)} зоны") + f" −{int(geo * 100)} %")
-        term_key = max(k for k in TERM_DISCOUNT if k <= months)
-        term = TERM_DISCOUNT[term_key]
-        if term:
-            price *= 1 - term
-            q.discounts.append(f"срок от {term_key} мес. −{int(term * 100)} %")
+    geo = GEO_DISCOUNT[len(zl)]
+    if geo:
+        price *= 1 - geo
+        q.discounts.append(("весь город" if len(zl) == 4 else f"{len(zl)} зоны") + f" −{int(geo * 100)} %")
+    term_key = max(k for k in TERM_DISCOUNT if k <= months)
+    term = TERM_DISCOUNT[term_key]
+    if term:
+        price *= 1 - term
+        q.discounts.append(f"срок от {term_key} мес. −{int(term * 100)} %")
 
     q.month = _round10(price)
     q.total = q.month * months
@@ -254,7 +247,6 @@ CALC_TOOL = {
                 "zones": {"type": "array", "items": {"type": "string"},
                           "description": "Зоны: Попова, Космонавтов, Курчатова, Энтузиастов или ['весь город']"},
                 "months": {"type": "integer", "description": "Срок в месяцах (1, 3, 6, 12 и т. д.)"},
-                "founders": {"type": "boolean", "description": "Применить цену первых клиентов (−30 %)"},
                 "exclusive": {"type": "boolean", "description": "Эксклюзив категории (+40 %)"},
             },
             "required": ["format", "zones"],
@@ -266,7 +258,7 @@ CALC_TOOL = {
 def run_calc_tool(args: dict) -> dict:
     try:
         q = calc_ad_price(args.get("format", ""), args.get("zones"), args.get("months", 1) or 1,
-                          bool(args.get("founders")), bool(args.get("exclusive")))
+                          bool(args.get("exclusive")))
         return q.as_dict()
     except Exception as e:  # ИИ передал неверные данные — вернём понятную ошибку
         return {"error": str(e)}

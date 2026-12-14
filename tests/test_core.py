@@ -51,10 +51,9 @@ class TestCalc(unittest.TestCase):
         self.assertEqual(q.total, 17780 * 6)
         self.assertTrue(any("бесплатно" in n for n in q.notes))
 
-    def test_founders_not_combined(self):
-        q = kb.calc_ad_price("A4", ["весь город"], months=12, founders=True)
-        self.assertEqual(q.month, 28980)          # 41 400 × 0,7
-        self.assertEqual(len(q.discounts), 1)
+    def test_no_founders_discount(self):
+        self.assertNotIn("founders", kb.CALC_TOOL["function"]["parameters"]["properties"])
+        self.assertNotIn("−30", kb.KNOWLEDGE_TEXT)
 
     def test_cyrillic_format_and_codes(self):
         self.assertEqual(kb.calc_ad_price("а3", ["з3"]).month, 360 * 54)
